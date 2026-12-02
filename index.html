@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Учебный портал</title>
+  <!-- Подключение Supabase (замените на актуальную версию при необходимости) -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #ffffff;
+      --text: #111111;
+      --border: #e2e8f0;
+      --accent: #2563eb;
+      --accent-hover: #1d4ed8;
+      --muted: #64748b;
+      --card-bg: #f8fafc;
+      --danger: #dc2626;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body { background: var(--bg); color: var(--text); line-height: 1.5; padding: 20px; }
+    .container { max-width: 800px; margin: 0 auto; }
+
+    header {
+      display: flex; justify-content: space-between; align-items: center;
+      padding-bottom: 20px; border-bottom: 2px solid var(--text); margin-bottom: 30px;
+    }
+    h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.5px; }
+    h2 { font-size: 1.2rem; margin-bottom: 15px; }
+
+    button {
+      background: var(--accent); color: #fff; border: none; padding: 10px 16px;
+      border-radius: 6px; font-weight: 600; cursor: pointer; font-size: 0.9rem; transition: 0.2s;
+    }
+    button:hover { background: var(--accent-hover); }
+    button.outline { background: transparent; color: var(--text); border: 1px solid var(--text); }
+    button.outline:hover { background: var(--text); color: #fff; }
+
+    input, textarea, select {
+      width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 6px;
+      margin-bottom: 12px; font-size: 0.95rem; background: #fff; color: var(--text);
+    }
+    input:focus, textarea:focus, select:focus { outline: none; border-color: var(--accent); }
+
+    .card { background: var(--card-bg); border: 1px solid var(--border); border-radius: 8px; padding: 20px; margin-bottom: 20px; }
+    .auth-box { max-width: 400px; margin: 60px auto; padding: 30px; border: 1px solid var(--text); border-radius: 8px; }
+
+    .badge { display: inline-block; padding: 3px 8px; font-size: 0.75rem; font-weight: 700; border-radius: 4px; text-transform: uppercase; }
+    .badge-assigned { background: #e2e8f0; color: var(--text); }
+    .badge-submitted { background: #dbeafe; color: var(--accent); }
+    .badge-graded { background: var(--text); color: #fff; }
+
+    .file-link { display: inline-block; color: var(--accent); text-decoration: none; font-weight: 600; margin: 8px 0; }
+    .file-link:hover { text-decoration: underline; }
+
+    .hidden { display: none !important; }
+    .error { color: var(--danger); font-size: 0.85rem; margin-bottom: 10px; }
+    .meta { font-size: 0.85rem; color: var(--muted); margin-bottom: 10px; }
+    .comment-box { background: #fff; border-left: 3px solid var(--accent); padding: 10px; margin: 10px 0; font-size: 0.9rem; }
+    .row-between { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <header>
+    <h1>CLASS // PORTAL</h1>
+    <div id="user-nav" class="hidden">
+      <span id="user-name" style="margin-right: 15px; font-weight: 500;"></span>
+      <button class="outline" onclick="logout()">Выйти</button>
+    </div>
+  </header>
+
+  <!-- Авторизация -->
+  <div id="auth-section" class="auth-box">
+    <h2 id="auth-title">Вход в кабинет</h2>
+    <div id="auth-error" class="error"></div>
+    <input type="text" id="reg-name" class="hidden" placeholder="Имя и фамилия (для учеников)">
+    <input type="email" id="email" placeholder="Email">
+    <input type="password" id="password" placeholder="Пароль (минимум 6 символов)">
+    <button style="width: 100%; margin-bottom: 10px;" onclick="handleAuth()" id="auth-btn">Войти</button>
+    <p style="text-align: center; font-size: 0.85rem; color: var(--muted);">
+      <a href="#" onclick="toggleAuthMode(); return false;" id="auth-toggle-link" style="color: var(--accent);">
+        Нет аккаунта? Зарегистрироваться
+      </a>
+    </p>
+  </div>
+
+  <!-- Кабинет учителя -->
+  <div id="teacher-section" class="hidden">
+    <div class="card">
+      <h2>Новое задание</h2>
+      <select id="student-select"><option value="">Выберите ученика...</option></select>
+      <input type="text" id="task-title" placeholder="Тема занятия или название задания">
+      <textarea id="task-desc" rows="3" placeholder="Описание задания..."></textarea>
+      <label style="font-size: 0.85rem; color: var(--muted);">Прикрепить файл (необязательно):</label>
+      <input type="file" id="teacher-file">
+      <button onclick="createAssignment()">Отправить задание</button>
+    </div>
+
+    <h2>Все задания учеников</h2>
+    <div id="teacher-tasks-list"></div>
+  </div>
+
+  <!-- Кабинет ученика -->
+  <div id="student-section" class="hidden">
+    <h2>Мои задания</h2>
+    <div id="student-tasks-list"></div>
+  </div>
+</div>
+
+<script>
+  // ==== КОНФИГУРАЦИЯ ====
+  const SUPABASE_URL = 'https://zfqutceyvjxswiwsihxc.supabase.co/rest/v1/';
+  const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpmcXV0Y2V5dmp4c3dpd3NpaHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMDE2NjMsImV4cCI6MjExMTc3NzY2M30.J6blaOljkyGmJXkRpkYMIG8DGX3gYdsLncup6QitDGw';
+  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // ==== СОСТОЯНИЕ ====
+  let isRegister = false;
+  let currentUser = null;
+  let userProfile = null;
+
+  // Экранирование HTML для безопасного вывода
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+  })[c]);
+
+  // ==== АВТОРИЗАЦИЯ ====
+  function toggleAuthMode() {
+    isRegister = !isRegister;
+    document.getElementById('auth-title').innerText = isRegister ? 'Регистрация ученика' : 'Вход в кабинет';
+    document.getElementById('auth-btn').innerText = isRegister ? 'Создать аккаунт' : 'Войти';
+    document.getElementById('auth-toggle-link').innerText = isRegister
+      ? 'Уже есть аккаунт? Войти'
+      : 'Нет аккаунта? Зарегистрироваться';
+    document.getElementById('reg-name').classList.toggle('hidden', !isRegister);
+    document.getElementById('auth-error').innerText = '';
+  }
+
+  async function handleAuth() {
+    const email = document.getElementById('email').value.trim();
+    const password = document.getElementById('password').value;
+    const fullName = document.getElementById('reg-name').value.trim();
+    const errDiv = document.getElementById('auth-error');
+    errDiv.innerText = '';
+
+    if (!email || !password) return (errDiv.innerText = 'Заполните email и пароль');
+
+    if (isRegister) {
+      if (!fullName) return (errDiv.innerText = 'Укажите ваше имя и фамилию');
+      const { error } = await supabase.auth.signUp({
+        email, password,
+        options: { data: { full_name: fullName } }
+      });
+      if (error) errDiv.innerText = error.message;
+      else checkUser();
+    } else {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) errDiv.innerText = 'Неверный логин или пароль';
+      else checkUser();
+    }
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    location.reload();
+  }
+
+  async function checkUser() {
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) return;
+    currentUser = user;
+
+    const { data: profile } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('id', user.id)
+      .single();
+    userProfile = profile;
+
+    document.getElementById('auth-section').classList.add('hidden');
+    document.getElementById('user-nav').classList.remove('hidden');
+    document.getElementById('user-name').innerText = profile?.full_name || profile?.email || user.email;
+
+    if (profile?.role === 'teacher') {
+      document.getElementById('teacher-section').classList.remove('hidden');
+      loadStudents();
+      loadTeacherTasks();
+    } else {
+      document.getElementById('student-section').classList.remove('hidden');
+      loadStudentTasks();
+    }
+  }
+
+  // ==== ФАЙЛЫ ====
+  async function uploadFile(file) {
+    if (!file) return null;
+    const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
+    const { error } = await supabase.storage.from('homework').upload(fileName, file);
+    if (error) {
+      alert('Ошибка загрузки файла: ' + error.message);
+      return null;
+    }
+    const { data: publicData } = supabase.storage.from('homework').getPublicUrl(fileName);
+    return publicData.publicUrl;
+  }
+
+  // ==== УЧИТЕЛЬ ====
+  async function loadStudents() {
+    const { data: students } = await supabase
+      .from('profiles')
+      .select('*')
+      .eq('role', 'student');
+
+    const select = document.getElementById('student-select');
+    // очищаем всё, кроме первой опции-заглушки
+    while (select.options.length > 1) select.remove(1);
+
+    (students || []).forEach(s => {
+      const opt = document.createElement('option');
+      opt.value = s.id;
+      opt.innerText = `${s.full_name || 'Без имени'} (${s.email})`;
+      select.appendChild(opt);
+    });
+  }
+
+  async function createAssignment() {
+    const student_id = document.getElementById('student-select').value;
+    const title = document.getElementById('task-title').value.trim();
+    const description = document.getElementById('task-desc').value.trim();
+    const file = document.getElementById('teacher-file').files[0];
+
+    if (!student_id || !title) return alert('Выберите ученика и укажите тему!');
+
+    const teacher_file_url = await uploadFile(file);
+    const { error } = await supabase.from('assignments').insert([{
+      student_id, title, description, teacher_file_url
+    }]);
+
+    if (error) {
+      alert(error.message);
+    } else {
+      document.getElementById('task-title').value = '';
+      document.getElementById('task-desc').value = '';
+      document.getElementById('teacher-file').value = '';
+      loadTeacherTasks();
+    }
+  }
+
+  async function loadTeacherTasks() {
+    const { data: tasks } = await supabase
+      .from('assignments')
+      .select('*, profiles(full_name, email)')
+      .order('created_at', { ascending: false });
+
+    const container = document.getElementById('teacher-tasks-list');
+    container.innerHTML = '';
+
+    (tasks || []).forEach(t => {
+      const statusBadge = t.grade
+        ? `<span class="badge badge-graded">Оценено: ${esc(t.grade)}/10</span>`
+        : t.status === 'submitted'
+          ? '<span class="badge badge-submitted">Сдано на проверку</span>'
+          : '<span class="badge badge-assigned">Выдано</span>';
+
+      container.innerHTML += `
+        <div class="card">
+          <div class="row-between">
+            <strong>${esc(t.title)}</strong>
+            ${statusBadge}
+          </div>
+          <div class="meta">Ученик: ${esc(t.profiles?.full_name || t.profiles?.email || '—')}</div>
+          <p style="margin-bottom:10px;">${esc(t.description || '')}</p>
+          ${t.teacher_file_url
+            ? `<div><a class="file-link" href="${esc(t.teacher_file_url)}" target="_blank" rel="noopener">📎 Материал учителя</a></div>`
+            : ''}
+          ${t.student_file_url
+            ? `<div><a class="file-link" href="${esc(t.student_file_url)}" target="_blank" rel="noopener">📥 Ответ ученика (скачать)</a></div>`
+            : '<div class="meta">Ученик еще не загрузил ответ</div>'}
+          <div style="margin-top:12px;">
+            <input type="number" id="grade-${t.id}" min="1" max="10" placeholder="Оценка (1–10)" value="${t.grade ?? ''}">
+            <input type="text" id="comm-${t.id}" placeholder="Комментарий" value="${esc(t.teacher_comment || '')}">
+            <button onclick="gradeTask('${t.id}')">Сохранить оценку</button>
+          </div>
+        </div>`;
+    });
+  }
+
+  async function gradeTask(taskId) {
+    const gradeInput = document.getElementById(`grade-${taskId}`).value;
+    const commentVal = document.getElementById(`comm-${taskId}`).value.trim();
+
+    if (gradeInput && (gradeInput < 1 || gradeInput > 10)) {
+      return alert('Оценка должна быть от 1 до 10');
+    }
+
+    const { error } = await supabase.from('assignments').update({
+      grade: gradeInput ? parseInt(gradeInput, 10) : null,
+      teacher_comment: commentVal
+    }).eq('id', taskId);
+
+    if (error) alert(error.message);
+    else { alert('Оценка сохранена!'); loadTeacherTasks(); }
+  }
+
+  // ==== УЧЕНИК ====
+  async function loadStudentTasks() {
+    const { data: tasks } = await supabase
+      .from('assignments')
+      .select('*')
+      .eq('student_id', currentUser.id)
+      .order('created_at', { ascending: false });
+
+    const container = document.getElementById('student-tasks-list');
+    if (!tasks || !tasks.length) {
+      container.innerHTML = '<p class="meta">Пока нет назначенных заданий.</p>';
+      return;
+    }
+
+    container.innerHTML = '';
+    tasks.forEach(t => {
+      const statusBadge = t.grade
+        ? `<span class="badge badge-graded">Оценка: ${esc(t.grade)}/10</span>`
+        : t.status === 'submitted'
+          ? '<span class="badge badge-submitted">На проверке</span>'
+          : '<span class="badge badge-assigned">Новое задание</span>';
+
+      container.innerHTML += `
+        <div class="card">
+          <div class="row-between">
+            <strong>${esc(t.title)}</strong>
+            ${statusBadge}
+          </div>
+          <p style="margin-bottom:10px;">${esc(t.description || '')}</p>
+          ${t.teacher_file_url
+            ? `<div><a class="file-link" href="${esc(t.teacher_file_url)}" target="_blank" rel="noopener">📎 Скачать задание от учителя</a></div>`
+            : ''}
+          ${t.teacher_comment
+            ? `<div class="comment-box"><strong>Комментарий учителя:</strong> ${esc(t.teacher_comment)}</div>`
+            : ''}
+          ${t.student_file_url
+            ? `<div style="margin-bottom:10px;"><a class="file-link" href="${esc(t.student_file_url)}" target="_blank" rel="noopener">✅ Ваш загруженный ответ</a></div>`
+            : ''}
+          <div style="margin-top:12px;">
+            <label style="font-size:0.85rem; color:var(--muted);">Загрузить файл с решением:</label>
+            <input type="file" id="student-file-${t.id}">
+            <button onclick="submitHomework('${t.id}')">
+              ${t.student_file_url ? 'Заменить файл' : 'Отправить на проверку'}
+            </button>
+          </div>
+        </div>`;
+    });
+  }
+
+  async function submitHomework(taskId) {
+    const file = document.getElementById(`student-file-${taskId}`).files[0];
+    if (!file) return alert('Выберите файл для загрузки!');
+
+    const student_file_url = await uploadFile(file);
+    if (!student_file_url) return;
+
+    const { error } = await supabase.from('assignments').update({
+      student_file_url,
+      status: 'submitted'
+    }).eq('id', taskId);
+
+    if (error) alert(error.message);
+    else { alert('Работа отправлена!'); loadStudentTasks(); }
+  }
+
+  // ==== СТАРТ ====
+  checkUser();
+</script>
+</body>
+</html>
