@@ -110,7 +110,6 @@
 </div>
 
 <script>
-  // ==== КОНФИГУРАЦИЯ ====
   const SUPABASE_URL = 'https://zfqutceyvjxswiwsihxc.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpmcXV0Y2V5dmp4c3dpd3NpaHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMDE2NjMsImV4cCI6MjExMTc3NzY2M30.J6blaOljkyGmJXkRpkYMIG8DGX3gYdsLncup6QitDGw';
   const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -166,27 +165,30 @@
     location.reload();
   }
 
-  async function checkUser() {
-    const { data: { user } } = await supabaseClient.auth.getUser();
+    async function checkUser() {
+    const { data: { user } } = await supabase.auth.getUser();
     if (!user) return;
     currentUser = user;
 
-    const { data: profile } = await supabaseClient
-      .from('profiles')
-      .select('*')
-      .eq('id', user.id)
-      .single();
-    userProfile = profile;
+    let { data: profile, error } = await supabase.from('profiles').select('*').eq('id', user.id).single();
 
+    if (error || !profile) {
+      alert('Ошибка чтения профиля: ' + (error ? error.message : 'строка не найдена в таблице profiles для ID ' + user.id));
+      return;
+    }
+
+    userProfile = profile;
     document.getElementById('auth-section').classList.add('hidden');
     document.getElementById('user-nav').classList.remove('hidden');
-    document.getElementById('user-name').innerText = profile?.full_name || profile?.email || user.email;
+    document.getElementById('user-name').innerText = (profile.full_name || profile.email) + ' [' + profile.role + ']';
 
-    if (profile?.role === 'teacher') {
+    if (profile.role === 'teacher') {
+      document.getElementById('student-section').classList.add('hidden');
       document.getElementById('teacher-section').classList.remove('hidden');
       loadStudents();
       loadTeacherTasks();
     } else {
+      document.getElementById('teacher-section').classList.add('hidden');
       document.getElementById('student-section').classList.remove('hidden');
       loadStudentTasks();
     }
