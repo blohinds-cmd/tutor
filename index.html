@@ -113,7 +113,7 @@
   // ==== КОНФИГУРАЦИЯ ====
   const SUPABASE_URL = 'https://zfqutceyvjxswiwsihxc.supabase.co';
   const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InpmcXV0Y2V5dmp4c3dpd3NpaHhjIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYyMDE2NjMsImV4cCI6MjExMTc3NzY2M30.J6blaOljkyGmJXkRpkYMIG8DGX3gYdsLncup6QitDGw';
-  const supabase = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 
   // ==== СОСТОЯНИЕ ====
   let isRegister = false;
@@ -148,30 +148,30 @@
 
     if (isRegister) {
       if (!fullName) return (errDiv.innerText = 'Укажите ваше имя и фамилию');
-      const { error } = await supabase.auth.signUp({
+      const { error } = await supabaseClient.auth.signUp({
         email, password,
         options: { data: { full_name: fullName } }
       });
       if (error) errDiv.innerText = error.message;
       else checkUser();
     } else {
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      const { error } = await supabaseClient.auth.signInWithPassword({ email, password });
       if (error) errDiv.innerText = 'Неверный логин или пароль';
       else checkUser();
     }
   }
 
   async function logout() {
-    await supabase.auth.signOut();
+    await supabaseClient.auth.signOut();
     location.reload();
   }
 
   async function checkUser() {
-    const { data: { user } } = await supabase.auth.getUser();
+    const { data: { user } } = await supabaseClient.auth.getUser();
     if (!user) return;
     currentUser = user;
 
-    const { data: profile } = await supabase
+    const { data: profile } = await supabaseClient
       .from('profiles')
       .select('*')
       .eq('id', user.id)
@@ -196,18 +196,18 @@
   async function uploadFile(file) {
     if (!file) return null;
     const fileName = `${Date.now()}_${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
-    const { error } = await supabase.storage.from('homework').upload(fileName, file);
+    const { error } = await supabaseClient.storage.from('homework').upload(fileName, file);
     if (error) {
       alert('Ошибка загрузки файла: ' + error.message);
       return null;
     }
-    const { data: publicData } = supabase.storage.from('homework').getPublicUrl(fileName);
+    const { data: publicData } = supabaseClient.storage.from('homework').getPublicUrl(fileName);
     return publicData.publicUrl;
   }
 
   // ==== УЧИТЕЛЬ ====
   async function loadStudents() {
-    const { data: students } = await supabase
+    const { data: students } = await supabaseClient
       .from('profiles')
       .select('*')
       .eq('role', 'student');
@@ -233,7 +233,7 @@
     if (!student_id || !title) return alert('Выберите ученика и укажите тему!');
 
     const teacher_file_url = await uploadFile(file);
-    const { error } = await supabase.from('assignments').insert([{
+    const { error } = await supabaseClient.from('assignments').insert([{
       student_id, title, description, teacher_file_url
     }]);
 
@@ -248,7 +248,7 @@
   }
 
   async function loadTeacherTasks() {
-    const { data: tasks } = await supabase
+    const { data: tasks } = await supabaseClient
       .from('assignments')
       .select('*, profiles(full_name, email)')
       .order('created_at', { ascending: false });
@@ -294,7 +294,7 @@
       return alert('Оценка должна быть от 1 до 10');
     }
 
-    const { error } = await supabase.from('assignments').update({
+    const { error } = await supabaseClient.from('assignments').update({
       grade: gradeInput ? parseInt(gradeInput, 10) : null,
       teacher_comment: commentVal
     }).eq('id', taskId);
@@ -305,7 +305,7 @@
 
   // ==== УЧЕНИК ====
   async function loadStudentTasks() {
-    const { data: tasks } = await supabase
+    const { data: tasks } = await supabaseClient
       .from('assignments')
       .select('*')
       .eq('student_id', currentUser.id)
@@ -359,7 +359,7 @@
     const student_file_url = await uploadFile(file);
     if (!student_file_url) return;
 
-    const { error } = await supabase.from('assignments').update({
+    const { error } = await supabaseClient.from('assignments').update({
       student_file_url,
       status: 'submitted'
     }).eq('id', taskId);
@@ -373,3 +373,4 @@
 </script>
 </body>
 </html>
+```[cite: 1]
